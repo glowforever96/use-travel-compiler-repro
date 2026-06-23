@@ -1,7 +1,8 @@
-# use-travel × React Compiler — `controls` not reactive when read during render
+# use-travel × React Compiler — `controls` method calls are frozen when read during render
 
-Minimal reproduction for: **`controls.canBack()` / `controls.canForward()` / `controls.position`
-read during render are frozen under the React Compiler.**
+Minimal reproduction for: **`controls.canBack()` / `controls.canForward()` read during render
+are frozen under the React Compiler.** Getters like `controls.position` are *not* affected —
+the bug is specific to **call expressions**.
 
 ## Run
 
@@ -12,20 +13,23 @@ npm run dev
 
 ## What to observe
 
-Click **Add** a few times, then compare the two columns in `src/App.jsx`:
+Click **Add** a few times, then look at `src/App.jsx`:
 
-- **❌ left** — values read directly during render (`controls.canBack()`, `controls.position`).
-  They stay frozen at their first-render value. The Undo button never enables.
-- **✅ right** — the same values read through `useSyncExternalStore(travels.subscribe, …)`.
-  They update on every change.
+- **left — read during render**
+  - ❌ `controls.canBack()` (method call) — frozen at its first-render value; the Undo button never enables.
+  - ✅ `controls.position` (getter) — stays reactive; updates every render.
+- **right — `useSyncExternalStore(travels.subscribe, …)`**
+  - ✅ `controls.canBack()` read through a subscription — reactive again.
 
-`back()` / `forward()` work in both cases — only the *derived reads* are stale on the left.
+`back()` / `forward()` work in all cases — only the in-render *method-call read* is stale.
 
 ## Why
 
 `useTravelStore` returns `controls` as a stable, memoized reference (`useMemo(() => travels.getControls(), [travels])`,
-and `getControls()` itself returns a cached object). The React Compiler memoizes
-`controls.canBack()` keyed on that stable reference, so it is computed once and never recomputed.
+and `getControls()` itself returns a cached object). The React Compiler memoizes the **result of
+the method call** `controls.canBack()` keyed on that stable reference, so it is computed once and
+never recomputed. A plain property read like `controls.position` is *not* memoized — the compiler
+re-reads it every render, so it stays reactive (which is why it makes a useful contrast here).
 
-Disable the compiler in `vite.config.js` and the left column becomes reactive again — confirming
-the compiler is the trigger.
+Disable the compiler in `vite.config.js` and the left `canBack()` becomes reactive again —
+confirming the compiler is the trigger.
