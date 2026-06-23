@@ -8,28 +8,27 @@ const travels = createTravels([], { maxHistory: 50, enableAutoFreeze: false });
 export default function App() {
   const [items, setState, controls] = useTravelStore(travels);
 
-  // ── BROKEN: read control values during render ────────────────────────────
-  // Looks reactive, but the React Compiler memoizes these calls keyed on the
-  // stable `controls` reference, so they freeze at their first-render value.
-  const canUndoInRender = controls.canBack();
+  // ── Read control values during render ────────────────────────────────────
+  // canBack() is a METHOD CALL → the React Compiler memoizes the result keyed on
+  // the stable `controls` reference, so it FREEZES at its first-render value.
+  const canBackInRender = controls.canBack();
+  // position is a GETTER (property read) → the compiler re-reads it every render,
+  // so it stays REACTIVE. The contrast proves the bug is specific to call expressions.
   const positionInRender = controls.position;
 
-  // ── WORKS: subscribe to the store so the derived values are re-read on change ──
-  const canUndoSubscribed = useSyncExternalStore(travels.subscribe, () =>
+  // ── Workaround: subscribe so the method-call result is re-read on change ───
+  const canBackSubscribed = useSyncExternalStore(travels.subscribe, () =>
     travels.getControls().canBack(),
-  );
-  const positionSubscribed = useSyncExternalStore(travels.subscribe, () =>
-    travels.getControls().position,
   );
 
   return (
     <div style={{ fontFamily: "system-ui", padding: 24, lineHeight: 1.6 }}>
-      <h2>use-travel × React Compiler — controls not reactive</h2>
+      <h2>use-travel × React Compiler — controls method calls are frozen</h2>
 
       <p>
-        Click <b>Add</b> a few times, then look at the two columns. Both read{" "}
-        <code>canBack()</code>/<code>position</code> from the same store, but only the
-        subscribed column updates.
+        Click <b>Add</b> a few times. Under the React Compiler, <code>canBack()</code> (a
+        method call) read during render freezes, while <code>position</code> (a getter) stays
+        reactive — only call expressions are memoized on the stable <code>controls</code> ref.
       </p>
 
       <button onClick={() => setState((prev) => [...prev, prev.length + 1])}>
@@ -40,33 +39,30 @@ export default function App() {
 
       <div style={{ display: "flex", gap: 32, marginTop: 24 }}>
         <fieldset style={{ borderColor: "#d33" }}>
-          <legend>❌ read during render (compiler-frozen)</legend>
+          <legend>read during render</legend>
           <div>
-            canBack(): <b>{String(canUndoInRender)}</b>
+            ❌ <code>canBack()</code> (method): <b>{String(canBackInRender)}</b> — frozen
           </div>
           <div>
-            position: <b>{positionInRender}</b>
+            ✅ <code>position</code> (getter): <b>{positionInRender}</b> — reactive
           </div>
-          <button disabled={!canUndoInRender}>Undo (stays disabled)</button>
+          <button disabled={!canBackInRender}>Undo (stays disabled)</button>
         </fieldset>
 
         <fieldset style={{ borderColor: "#393" }}>
-          <legend>✅ useSyncExternalStore (reactive)</legend>
+          <legend>✅ useSyncExternalStore (workaround)</legend>
           <div>
-            canBack(): <b>{String(canUndoSubscribed)}</b>
+            <code>canBack()</code>: <b>{String(canBackSubscribed)}</b> — reactive
           </div>
-          <div>
-            position: <b>{positionSubscribed}</b>
-          </div>
-          <button disabled={!canUndoSubscribed}>Undo (enables)</button>
+          <button disabled={!canBackSubscribed}>Undo (enables)</button>
         </fieldset>
       </div>
 
       <p style={{ marginTop: 24, color: "#666" }}>
-        Note: <code>back()</code>/<code>forward()</code> work regardless — only the{" "}
-        <i>derived reads</i> (<code>canBack()</code>, <code>position</code>) are stale on the
-        left. Turn the React Compiler off in <code>vite.config.js</code> and the left column
-        becomes reactive again, confirming the compiler is what freezes it.
+        Note: <code>back()</code>/<code>forward()</code> work regardless — only the in-render{" "}
+        <i>method-call read</i> (<code>canBack()</code>) is stale. Turn the React Compiler off
+        in <code>vite.config.js</code> and the left <code>canBack()</code> becomes reactive
+        again, confirming the compiler is what freezes it.
       </p>
     </div>
   );
