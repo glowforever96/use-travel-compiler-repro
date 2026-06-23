@@ -32,7 +32,7 @@ export default function App() {
         subscribed column updates.
       </p>
 
-      <button onClick={() => setState((draft) => draft.push(draft.length + 1))}>
+      <button onClick={() => setState((prev) => [...prev, prev.length + 1])}>
         Add ({items.length} items)
       </button>{" "}
       <button onClick={() => controls.back()}>back()</button>{" "}
